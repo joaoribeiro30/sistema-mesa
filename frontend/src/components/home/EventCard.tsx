@@ -15,9 +15,10 @@ const DISPLAY_MODE_LABEL: Record<DisplayMode, string> = {
 
 interface EventCardProps {
   event: EventSummary;
+  actionLabel?: string;
 }
 
-export function EventCard({ event }: EventCardProps) {
+export function EventCard({ event, actionLabel = 'Reservar mesa' }: EventCardProps) {
   const imageUrl = resolveApiAssetUrl(event.coverImageUrl || event.bannerImageUrl);
   const badge = formatEventDayBadge(event.startsAt);
   const fallbackGradient = getEventFallbackGradient(event.id || event.slug);
@@ -102,7 +103,7 @@ export function EventCard({ event }: EventCardProps) {
 
         <div className="mt-4 hidden items-center justify-between border-t border-[var(--border-subtle)] pt-3.5 md:flex">
           <span className="text-xs font-medium text-[var(--text-muted)]">
-            Reservar mesa
+            {actionLabel}
           </span>
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition-all duration-200 group-hover:border-[var(--cta-bg)] group-hover:bg-[var(--cta-bg)] group-hover:text-[var(--cta-text)]">
             <ArrowUpRight className="h-4 w-4" />
