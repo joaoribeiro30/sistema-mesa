@@ -112,12 +112,16 @@ export function EventFiltersBar({
     <div className="space-y-4">
       {/* Row 1: Category chips + Toggle advanced filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <div
+          role="group"
+          aria-label="Categorias de eventos"
+          className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0"
+        >
           <button
             type="button"
             aria-pressed={!filters.category}
             onClick={() => onChange({ category: '' })}
-            className={`min-h-10 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
+            className={`min-h-11 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] md:min-h-10 ${
               !filters.category
                 ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -136,7 +140,7 @@ export function EventFiltersBar({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onChange({ category: isSelected ? '' : cat })}
-                className={`min-h-10 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
+                className={`min-h-11 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] md:min-h-10 ${
                   isSelected
                     ? 'border border-[var(--accent-border)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -148,7 +152,7 @@ export function EventFiltersBar({
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="hidden shrink-0 items-center gap-2 md:flex">
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
@@ -182,7 +186,7 @@ export function EventFiltersBar({
       </div>
 
       {/* Row 2: Quick Date Presets + Availability quick toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="hidden flex-wrap items-center justify-between gap-3 md:flex">
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
           <Calendar className="mr-1 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           {DATE_PRESETS.map((preset) => {
@@ -230,7 +234,7 @@ export function EventFiltersBar({
 
       {/* Collapsible Detailed API Filters Panel */}
       {expanded && (
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
+        <div className="hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 md:block">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {/* Date From */}
             <div className="space-y-1.5">
@@ -405,7 +409,7 @@ export function EventFiltersBar({
       )}
 
       {/* Active filter chips & counter */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+      <div className="hidden flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)] md:flex">
         <div className="flex flex-wrap items-center gap-2">
           <span>
             {loading

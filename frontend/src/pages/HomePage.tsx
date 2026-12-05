@@ -334,19 +334,16 @@ export function HomePage() {
           </div>
         )}
 
-        {/* Full Catalog Filters Bar (Desktop only) */}
-        <div className="hidden md:block">
-          <EventFiltersBar
-            filters={filters}
-            availableCategories={availableCategories}
-            availableCities={availableCities}
-            availableVenues={availableVenues}
-            totalResults={visibleEvents.length}
-            loading={loading}
-            onChange={updateFilters}
-            onReset={resetFilters}
-          />
-        </div>
+        <EventFiltersBar
+          filters={filters}
+          availableCategories={availableCategories}
+          availableCities={availableCities}
+          availableVenues={availableVenues}
+          totalResults={visibleEvents.length}
+          loading={loading}
+          onChange={updateFilters}
+          onReset={resetFilters}
+        />
 
         {/* Error state */}
         {error && (

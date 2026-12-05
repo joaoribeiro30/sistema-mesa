@@ -347,6 +347,12 @@ test.describe('Sistema Mesa — Fluxo Mobile (375x812, touch)', () => {
         .getByText('Ver mesas disponíveis')
         .first(),
     ).toBeVisible();
+    const musicCategory = page
+      .getByRole('group', { name: 'Categorias de eventos' })
+      .getByRole('button', { name: /^m[uú]sica$/i });
+    await expect(musicCategory).toHaveCount(1);
+    await expect(musicCategory).toHaveText('Música');
+    await expectMinTouchTarget(musicCategory, 'Categoria Música');
 
     // 2. Open event as unauthenticated guest -> P01 (even at y=6%) is framed inside map viewport
     await page.goto(`/eventos/${eventSlug}`);
