@@ -3,8 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 
-export default defineConfig(({ mode }) => ({
-  base: mode === 'github-pages' ? '/sistema-mesa/' : '/',
+export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -15,4 +14,4 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     host: true,
   },
-}));
+});
