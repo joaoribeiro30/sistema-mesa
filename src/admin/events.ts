@@ -2,7 +2,18 @@ import { Type, type Static, type TypeBoxTypeProvider } from '@fastify/type-provi
 import type { FastifyInstance } from 'fastify';
 import type { Sessions } from '../auth/session.js';
 import type { Db } from '../db.js';
-import { closedObject, dateTime, eventIdParams, eventNotFound, eventStatus, normalizeText, parseDate, plainText, slug } from '../events/contracts.js';
+import {
+  closedObject,
+  dateTime,
+  eventIdParams,
+  eventNotFound,
+  eventStatus,
+  normalizeCategory,
+  normalizeText,
+  parseDate,
+  plainText,
+  slug,
+} from '../events/contracts.js';
 import { compareTablesByLabel } from '../events/tableOrder.js';
 import { HttpError } from '../http.js';
 import { pagination } from '../security/pagination.js';
@@ -11,7 +22,14 @@ import { adminMutation, auditMutation, hasReservations } from './mutations.js';
 
 const eventBody = Type.Object({
   slug, title: plainText(160), description: Type.Optional(Type.Union([plainText(8000, true), Type.Null()])),
-  startsAt: dateTime, endsAt: dateTime, venue: plainText(160), city: plainText(120), category: plainText(120),
+  startsAt: dateTime, endsAt: dateTime,
+  doorsOpenAt: Type.Optional(Type.Union([dateTime, Type.Null()])),
+  venue: plainText(160),
+  address: Type.Optional(Type.Union([plainText(240), Type.Null()])),
+  city: plainText(120), category: plainText(120),
+  ageRating: Type.Optional(Type.Union([plainText(120), Type.Null()])),
+  limitPerOrder: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 50 }), Type.Null()])),
+  supportContact: Type.Optional(Type.Union([plainText(120), Type.Null()])),
   status: Type.Optional(eventStatus), currency: Type.Optional(Type.String({ pattern: '^[A-Z]{3}$' })),
   displayMode: Type.Optional(Type.Union([Type.Literal('MAP'), Type.Literal('LIST'), Type.Literal('BOTH')])),
   coverImageUrl: Type.Optional(imageUrl), bannerImageUrl: Type.Optional(imageUrl), floorPlanImageUrl: Type.Optional(imageUrl),
@@ -20,19 +38,33 @@ const eventPatch = Type.Partial(eventBody, { ...closedObject, minProperties: 1 }
 const listQuery = Type.Object({ ...pagination.properties, status: Type.Optional(eventStatus) }, closedObject);
 
 function eventFields(body: Static<typeof eventPatch>) {
-  const { title, venue, city, category, description, coverImageUrl, bannerImageUrl, floorPlanImageUrl, startsAt, endsAt, ...fields } = body;
+  const {
+    title, venue, address, city, category, description, ageRating, supportContact,
+    coverImageUrl, bannerImageUrl, floorPlanImageUrl, startsAt, endsAt, doorsOpenAt, ...fields
+  } = body;
   return {
     ...fields,
-    title: title && normalizeText(title), venue: venue && normalizeText(venue), city: city && normalizeText(city),
-    category: category && normalizeText(category), description: description && normalizeText(description),
+    title: title && normalizeText(title),
+    venue: venue && normalizeText(venue),
+    address: address === null ? null : address ? normalizeText(address) : undefined,
+    city: city && normalizeText(city),
+    category: category && normalizeCategory(category),
+    description: description === null ? null : description ? normalizeText(description) : undefined,
+    ageRating: ageRating === null ? null : ageRating ? normalizeText(ageRating) : undefined,
+    supportContact: supportContact === null ? null : supportContact ? normalizeText(supportContact) : undefined,
     coverImageUrl: verifyImageUrl(coverImageUrl), bannerImageUrl: verifyImageUrl(bannerImageUrl),
     floorPlanImageUrl: verifyImageUrl(floorPlanImageUrl),
-    startsAt: startsAt ? parseDate(startsAt) : undefined, endsAt: endsAt ? parseDate(endsAt) : undefined,
+    startsAt: startsAt ? parseDate(startsAt) : undefined,
+    endsAt: endsAt ? parseDate(endsAt) : undefined,
+    doorsOpenAt: doorsOpenAt === null ? null : doorsOpenAt ? parseDate(doorsOpenAt) : undefined,
   };
 }
 
-function validateSchedule(startsAt: Date, endsAt: Date) {
+function validateSchedule(startsAt: Date, endsAt: Date, doorsOpenAt?: Date | null) {
   if (startsAt >= endsAt) throw new HttpError(400, 'INVALID_EVENT_SCHEDULE', 'O término deve ser posterior ao início.');
+  if (doorsOpenAt && doorsOpenAt > endsAt) {
+    throw new HttpError(400, 'INVALID_EVENT_SCHEDULE', 'A abertura dos portões não pode ser posterior ao término.');
+  }
 }
 
 export function registerAdminEvents(app: FastifyInstance, db: Db, sessions: Sessions) {
@@ -59,12 +91,12 @@ export function registerAdminEvents(app: FastifyInstance, db: Db, sessions: Sess
 
   api.post('/admin/events', { onRequest: admin, schema: { body: eventBody } }, async (request, reply) => {
     const data = eventFields(request.body);
-    validateSchedule(data.startsAt!, data.endsAt!);
+    validateSchedule(data.startsAt!, data.endsAt!, data.doorsOpenAt);
     const event = await adminMutation(db, undefined, async (tx) => {
       const { slug, title, venue, city, category } = request.body;
       const created = await tx.event.create({ data: {
         ...data, slug, title: normalizeText(title), venue: normalizeText(venue), city: normalizeText(city),
-        category: normalizeText(category), startsAt: data.startsAt!, endsAt: data.endsAt!, currency: data.currency ?? 'BRL',
+        category: normalizeCategory(category), startsAt: data.startsAt!, endsAt: data.endsAt!, currency: data.currency ?? 'BRL',
       } });
       await auditMutation(tx, request.account!.id, created.id, 'ADMIN_EVENT_CREATED', { status: created.status });
       return created;
@@ -77,9 +109,13 @@ export function registerAdminEvents(app: FastifyInstance, db: Db, sessions: Sess
     const data = eventFields(request.body);
     const event = await adminMutation(db, eventId, async (tx) => {
       const current = await tx.event.findUniqueOrThrow({
-        where: { id: eventId }, select: { startsAt: true, endsAt: true, status: true, currency: true },
+        where: { id: eventId }, select: { startsAt: true, endsAt: true, doorsOpenAt: true, status: true, currency: true },
       });
-      validateSchedule(data.startsAt ?? current.startsAt, data.endsAt ?? current.endsAt);
+      validateSchedule(
+        data.startsAt ?? current.startsAt,
+        data.endsAt ?? current.endsAt,
+        data.doorsOpenAt !== undefined ? data.doorsOpenAt : current.doorsOpenAt,
+      );
       if (data.currency !== undefined && data.currency !== current.currency && await tx.reservation.count({ where: { eventId } })) {
         throw hasReservations();
       }

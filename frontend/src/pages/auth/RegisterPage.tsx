@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -38,6 +38,11 @@ function evaluatePasswordStrength(pw: string): {
 export function RegisterPage() {
   const { user, register, startGoogleLogin, isInitializing } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
+  const loginHref = redirectParam
+    ? `/login?redirect=${encodeURIComponent(redirectParam)}`
+    : '/login';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -113,7 +118,7 @@ export function RegisterPage() {
         subtitle="Sua conta de demonstração já pode reservar mesas."
       >
         <Link
-          to="/login"
+          to={loginHref}
           className="flex w-full items-center justify-center rounded-full bg-[var(--cta-bg)] px-6 py-3 text-sm font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-hover)]"
         >
           Ir para o login
@@ -177,7 +182,7 @@ export function RegisterPage() {
             </button>
 
             <Link
-              to="/login"
+              to={loginHref}
               className="block pt-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               Ir para o login
@@ -196,7 +201,7 @@ export function RegisterPage() {
         <>
           Já possui uma conta?{' '}
           <Link
-            to="/login"
+            to={loginHref}
             className="font-semibold text-[var(--text-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)]"
           >
             Fazer login

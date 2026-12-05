@@ -8,7 +8,13 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { getDatePresetBounds, type DatePreset } from '@/lib/format';
+import {
+  canonicalCategoryKey,
+  deduplicateCategories,
+  getDatePresetBounds,
+  normalizeCategoryLabel,
+  type DatePreset,
+} from '@/lib/format';
 import type { TableAvailabilityStatus } from '@/types/api';
 
 export interface CatalogFilterState {
@@ -73,9 +79,11 @@ export function EventFiltersBar({
 }: EventFiltersBarProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const mergedCategories = Array.from(
-    new Set([...availableCategories, ...DEFAULT_CATEGORIES]),
-  );
+  const mergedCategories = deduplicateCategories([
+    ...DEFAULT_CATEGORIES,
+    ...availableCategories,
+  ]);
+  const selectedCategoryKey = canonicalCategoryKey(filters.category);
 
   const activeFilterCount = [
     filters.q,
@@ -107,8 +115,9 @@ export function EventFiltersBar({
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           <button
             type="button"
+            aria-pressed={!filters.category}
             onClick={() => onChange({ category: '' })}
-            className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all ${
+            className={`min-h-10 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
               !filters.category
                 ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -119,15 +128,17 @@ export function EventFiltersBar({
 
           {mergedCategories.map((cat) => {
             const isSelected =
-              filters.category.toLowerCase() === cat.toLowerCase();
+              Boolean(selectedCategoryKey) &&
+              selectedCategoryKey === canonicalCategoryKey(cat);
             return (
               <button
-                key={cat}
+                key={canonicalCategoryKey(cat)}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onChange({ category: isSelected ? '' : cat })}
-                className={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-all ${
+                className={`min-h-10 shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
                   isSelected
-                    ? 'border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'border border-[var(--accent-border)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -422,7 +433,7 @@ export function EventFiltersBar({
           )}
           {filters.category && (
             <FilterPill
-              label={`Categoria: ${filters.category}`}
+              label={`Categoria: ${normalizeCategoryLabel(filters.category) ?? filters.category}`}
               onRemove={() => onChange({ category: '' })}
             />
           )}

@@ -59,15 +59,19 @@ export function LoginPage() {
     }
   }
 
+  const registerHref = redirectParam
+    ? `/cadastro?redirect=${encodeURIComponent(redirectParam)}`
+    : '/cadastro';
+
   return (
     <AuthLayout
-      title="Bem-vindo de volta"
-      subtitle="Entre com sua conta para gerenciar reservas ou administrar seus eventos."
+      title="Área do Usuário"
+      subtitle="Entre com sua conta para concluir sua reserva ou gerenciar ingressos."
       footer={
         <>
           Ainda não tem conta?{' '}
           <Link
-            to="/cadastro"
+            to={registerHref}
             className="font-semibold text-[var(--text-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)]"
           >
             Criar cadastro
@@ -114,7 +118,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="voce@exemplo.com"
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-3 pr-4 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--text-secondary)] focus:outline-none"
+                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-3 pr-4 pl-10 text-base text-[var(--text-primary)] placeholder:text-sm placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--text-secondary)] focus:outline-none sm:text-sm"
               />
             </div>
           </div>
@@ -144,13 +148,13 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Sua senha"
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-3 pr-11 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--text-secondary)] focus:outline-none"
+                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-3 pr-11 pl-10 text-base text-[var(--text-primary)] placeholder:text-sm placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--text-secondary)] focus:outline-none sm:text-sm"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>

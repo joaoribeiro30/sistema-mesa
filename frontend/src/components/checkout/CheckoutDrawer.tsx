@@ -53,6 +53,7 @@ import {
   requestSignature,
 } from '@/lib/checkoutSession';
 import { formatEventDateLine, formatMinorCurrency } from '@/lib/format';
+import { computeTablePriceBreakdown } from '@/lib/pricing';
 import type {
   CheckoutInput,
   PaymentMethod,
@@ -177,6 +178,10 @@ export function CheckoutDrawer({
   const format = useCallback(
     (minor: number) => formatMinorCurrency(minor, reservation.currency),
     [reservation.currency],
+  );
+  const priceBreakdown = useMemo(
+    () => computeTablePriceBreakdown(reservation.amountMinor),
+    [reservation.amountMinor],
   );
 
   const markPaid = useCallback(() => {
@@ -592,7 +597,7 @@ export function CheckoutDrawer({
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-[60] flex items-end justify-center bg-[var(--modal-backdrop)] backdrop-blur-sm sm:items-stretch sm:justify-end"
+      className="animate-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-[var(--modal-backdrop)] backdrop-blur-sm sm:items-stretch sm:justify-end"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && phase !== 'processing') onClose();
       }}
@@ -693,7 +698,7 @@ export function CheckoutDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 pb-[calc(1.25rem+var(--external-bottom-offset,0px))]">
           {/* Transparent Order & Fee Summary */}
           <section
             aria-label="Resumo do pedido"
@@ -730,15 +735,15 @@ export function CheckoutDrawer({
 
             <dl className="mt-3.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-3 text-xs">
               <div className="flex items-center justify-between gap-3 text-[var(--text-secondary)]">
-                <dt>Subtotal da mesa (Mesa {context.tableLabel})</dt>
+                <dt>Valor base (Mesa {context.tableLabel})</dt>
                 <dd className="font-mono-num font-medium text-[var(--text-primary)]">
-                  {format(reservation.amountMinor)}
+                  {format(priceBreakdown.baseMinor)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 text-[var(--text-secondary)]">
-                <dt>Taxa de conveniência</dt>
-                <dd className="font-mono-num font-semibold text-[var(--status-available-fg)]">
-                  R$ 0,00 (inclusa)
+                <dt>Taxa de conveniência ({priceBreakdown.feePercentLabel})</dt>
+                <dd className="font-mono-num font-medium text-[var(--text-primary)]">
+                  {format(priceBreakdown.convenienceFeeMinor)}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-subtle)] pt-2">
@@ -746,7 +751,7 @@ export function CheckoutDrawer({
                   Total a pagar
                 </dt>
                 <dd className="font-mono-num text-xl font-bold text-[var(--text-primary)]">
-                  {format(reservation.amountMinor)}
+                  {format(priceBreakdown.totalMinor)}
                 </dd>
               </div>
             </dl>

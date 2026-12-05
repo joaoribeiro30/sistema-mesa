@@ -256,8 +256,19 @@ export function EventFormModal({
     initialEvent ? isoToDateTimeLocal(initialEvent.endsAt) : defaults.end,
   );
   const [venue, setVenue] = useState(initialEvent?.venue ?? '');
+  const [address, setAddress] = useState(initialEvent?.address ?? '');
   const [city, setCity] = useState(initialEvent?.city ?? '');
   const [category, setCategory] = useState(initialEvent?.category ?? '');
+  const [doorsOpenAt, setDoorsOpenAt] = useState(
+    initialEvent?.doorsOpenAt ? isoToDateTimeLocal(initialEvent.doorsOpenAt) : '',
+  );
+  const [ageRating, setAgeRating] = useState(initialEvent?.ageRating ?? '');
+  const [limitPerOrder, setLimitPerOrder] = useState(
+    initialEvent?.limitPerOrder ? String(initialEvent.limitPerOrder) : '',
+  );
+  const [supportContact, setSupportContact] = useState(
+    initialEvent?.supportContact ?? '',
+  );
   const [currency, setCurrency] = useState(initialEvent?.currency ?? 'BRL');
   const [status, setStatus] = useState<EventStatus>(initialEvent?.status ?? 'DRAFT');
   const [displayMode, setDisplayMode] = useState<DisplayMode>(
@@ -354,12 +365,35 @@ export function EventFormModal({
 
     const startsIso = dateTimeLocalToIso(startsAt);
     const endsIso = dateTimeLocalToIso(endsAt);
+    const doorsOpenIso = doorsOpenAt.trim() ? dateTimeLocalToIso(doorsOpenAt) : null;
     if (!startsIso || !endsIso) {
       setError('Informe datas e horários válidos de início e término.');
       return;
     }
+    if (doorsOpenAt.trim() && !doorsOpenIso) {
+      setError('Informe um horário válido de abertura dos portões.');
+      return;
+    }
     if (new Date(startsIso).getTime() >= new Date(endsIso).getTime()) {
       setError('A data/hora de término deve ser posterior ao início.');
+      return;
+    }
+    if (doorsOpenIso && new Date(doorsOpenIso).getTime() > new Date(endsIso).getTime()) {
+      setError('A abertura dos portões não pode ser posterior ao término do evento.');
+      return;
+    }
+
+    const trimmedAddress = address.trim();
+    const trimmedAgeRating = ageRating.trim();
+    const trimmedSupport = supportContact.trim();
+    const parsedLimit = limitPerOrder.trim()
+      ? Number.parseInt(limitPerOrder.trim(), 10)
+      : null;
+    if (
+      parsedLimit !== null &&
+      (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50)
+    ) {
+      setError('O limite de mesas por pedido deve ser um inteiro entre 1 e 50.');
       return;
     }
 
@@ -385,9 +419,14 @@ export function EventFormModal({
           description: trimmedDescription || null,
           startsAt: startsIso,
           endsAt: endsIso,
+          doorsOpenAt: doorsOpenIso,
           venue: trimmedVenue,
+          address: trimmedAddress || null,
           city: trimmedCity,
           category: trimmedCategory,
+          ageRating: trimmedAgeRating || null,
+          limitPerOrder: parsedLimit,
+          supportContact: trimmedSupport || null,
           currency: trimmedCurrency,
           status,
           displayMode,
@@ -413,9 +452,14 @@ export function EventFormModal({
           description: trimmedDescription || null,
           startsAt: startsIso,
           endsAt: endsIso,
+          doorsOpenAt: doorsOpenIso,
           venue: trimmedVenue,
+          address: trimmedAddress || null,
           city: trimmedCity,
           category: trimmedCategory,
+          ageRating: trimmedAgeRating || null,
+          limitPerOrder: parsedLimit,
+          supportContact: trimmedSupport || null,
           status,
           displayMode,
         };
@@ -701,6 +745,89 @@ export function EventFormModal({
                   className="font-mono-num w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] uppercase focus:border-[var(--border-strong)] focus:outline-none"
                 />
               </label>
+            </div>
+
+            {/* Practical Visitor Info (Optional) */}
+            <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+              <div>
+                <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                  Informações Práticas e Atendimento (Opcional)
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Exibidos na ficha do evento ao lado da seleção de mesas (endereço, abertura, classificação, limite e suporte).
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Endereço completo / Como chegar
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Ex.: Rua Aurora, 420 — Centro (próx. ao metrô)"
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Abertura dos portões / casa
+                  </span>
+                  <input
+                    type="datetime-local"
+                    value={doorsOpenAt}
+                    onChange={(e) => setDoorsOpenAt(e.target.value)}
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Classificação e regra de entrada
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={ageRating}
+                    onChange={(e) => setAgeRating(e.target.value)}
+                    placeholder="Ex.: 18 anos (menores de 16+ acompanhados dos pais)"
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Limite de mesas por pedido
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={limitPerOrder}
+                    onChange={(e) => setLimitPerOrder(e.target.value)}
+                    placeholder="Ex.: 4"
+                    className="font-mono-num w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:font-sans placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Suporte / WhatsApp do evento
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={supportContact}
+                    onChange={(e) => setSupportContact(e.target.value)}
+                    placeholder="Ex.: (11) 99999-0000 ou https://wa.me/5511999990000"
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </label>
+              </div>
             </div>
 
             {/* Images */}

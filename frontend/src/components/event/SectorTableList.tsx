@@ -12,6 +12,7 @@ import {
 } from '@/components/event/tableStatus';
 import { useServerNow } from '@/hooks/useCountdown';
 import { formatMinorCurrency } from '@/lib/format';
+import { computeTablePriceBreakdown } from '@/lib/pricing';
 import { compareTablesByLabel } from '@/lib/tableOrder';
 import type { EventSector, EventTable } from '@/types/api';
 
@@ -141,6 +142,9 @@ export function SectorTableList({
               (t) => isTableSelectable(t) || selectedTableIds.has(t.id),
             )
           : sector.tables;
+        const availableInSector = sector.tables.filter((t) =>
+          isTableSelectable(t),
+        ).length;
 
         return (
           <section
@@ -148,9 +152,21 @@ export function SectorTableList({
             aria-label={`Setor ${sector.name}`}
             className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] md:rounded-3xl"
           >
-            <h3 className="font-display border-b border-[var(--border-subtle)] px-3 py-2.5 text-base font-bold text-[var(--text-primary)] [overflow-wrap:anywhere] md:px-5 md:py-3 md:text-lg">
-              {sector.name}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5 md:px-5 md:py-3.5">
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-[var(--text-primary)] [overflow-wrap:anywhere] md:text-lg">
+                  {sector.name}
+                </h3>
+                {sector.description && (
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {sector.description}
+                  </p>
+                )}
+              </div>
+              <span className="font-mono-num rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+                {availableInSector}/{sector.tables.length} livres
+              </span>
+            </div>
 
             {/* Tables grid inside sector */}
             {filteredTables.length === 0 ? (
@@ -158,7 +174,7 @@ export function SectorTableList({
                 Nenhuma mesa disponível neste setor no momento.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 md:gap-3 md:p-5 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 md:gap-3 md:p-5">
                 {filteredTables.map((table) => {
                   const isSelected = selectedTableIds.has(table.id);
                   const visualState = getVisualTableState(table, isSelected);
@@ -170,6 +186,7 @@ export function SectorTableList({
                       ? formatRemainingCountdown(table.expiresAt, nowMs)
                       : null;
                   const recentUpdate = recentTableUpdates?.[table.id] ?? null;
+                  const price = computeTablePriceBreakdown(table.priceMinor);
 
                   const cardStyle = recentUpdate
                     ? ({
@@ -203,7 +220,9 @@ export function SectorTableList({
                             </span>
                             <h4
                               className={`font-display text-base font-bold text-[var(--text-primary)] [overflow-wrap:anywhere] ${
-                                visualState === 'SOLD' ? 'line-through decoration-[1.5px]' : ''
+                                visualState === 'SOLD'
+                                  ? 'line-through decoration-[1.5px]'
+                                  : ''
                               }`}
                             >
                               Mesa {table.label}
@@ -246,17 +265,30 @@ export function SectorTableList({
                         </p>
                       )}
 
-                      <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2.5 md:pt-3">
-                        <span className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
-                          {formatMinorCurrency(table.priceMinor, currency)}
-                        </span>
+                      <div className="flex items-end justify-between gap-3 border-t border-[var(--border-subtle)] pt-2.5 md:pt-3">
+                        <div className="min-w-0">
+                          <p className="font-mono-num text-[11px] text-[var(--text-secondary)]">
+                            {formatMinorCurrency(price.baseMinor, currency)}{' '}
+                            <span className="text-[var(--text-muted)]">
+                              + taxa {formatMinorCurrency(price.convenienceFeeMinor, currency)}
+                            </span>
+                          </p>
+                          <p className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
+                            Total {formatMinorCurrency(price.totalMinor, currency)}
+                          </p>
+                        </div>
 
                         {selectable ? (
                           <button
                             type="button"
                             onClick={() => onToggleTable(table, sector)}
                             aria-pressed={isSelected}
-                            className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] active:scale-[0.98] ${
+                            aria-label={
+                              isSelected
+                                ? `Mesa ${table.label} selecionada, remover seleção`
+                                : `Selecionar mesa ${table.label}`
+                            }
+                            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] active:scale-[0.98] ${
                               isSelected
                                 ? 'bg-[var(--accent)] text-white hover:bg-rose-800'
                                 : 'bg-[var(--cta-bg)] text-[var(--cta-text)] hover:bg-[var(--cta-hover)]'
@@ -276,7 +308,7 @@ export function SectorTableList({
                           </button>
                         ) : (
                           <span
-                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${meta.badgeClass}`}
+                            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${meta.badgeClass}`}
                           >
                             {visualState === 'SOLD' ? (
                               <Lock className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, CalendarX2, Loader2, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, CalendarX2, Loader2, MessageCircle, RefreshCw, X } from 'lucide-react';
 import { EventCard, EventCardSkeleton } from '@/components/home/EventCard';
 import {
   EventFiltersBar,
@@ -9,9 +9,12 @@ import {
 import { FeaturedCarousel } from '@/components/home/FeaturedCarousel';
 import { eventsApi, getFriendlyErrorMessage } from '@/lib/api';
 import {
+  canonicalCategoryKey,
   dateInputToEndIso,
   dateInputToStartIso,
+  deduplicateCategories,
   parseMajorPriceToMinor,
+  resolveSupportLink,
 } from '@/lib/format';
 import type {
   EventsQueryParams,
@@ -226,30 +229,30 @@ export function HomePage() {
     }
   }
 
-  // Client-side match for quick search query (matches title, venue, city, category)
+  // Client-side match for quick search query (accent-insensitive match on title, venue, city, category)
   const visibleEvents = useMemo(() => {
-    const term = filters.q.trim().toLowerCase();
+    const term = canonicalCategoryKey(filters.q);
     if (!term) return events;
     return events.filter((ev) => {
-      const haystack = [ev.title, ev.venue, ev.city ?? '', ev.category ?? '']
-        .join(' ')
-        .toLowerCase();
+      const haystack = canonicalCategoryKey(
+        [ev.title, ev.venue, ev.city ?? '', ev.category ?? ''].join(' '),
+      );
       return haystack.includes(term);
     });
   }, [events, filters.q]);
 
   const { availableCategories, availableCities, availableVenues } = useMemo(() => {
     const source = featuredEvents.length > 0 ? [...featuredEvents, ...events] : events;
-    const cats = new Set<string>();
+    const rawCats: string[] = [];
     const cities = new Set<string>();
     const venues = new Set<string>();
     for (const ev of source) {
-      if (ev.category) cats.add(ev.category);
+      if (ev.category) rawCats.push(ev.category);
       if (ev.city) cities.add(ev.city);
       if (ev.venue) venues.add(ev.venue);
     }
     return {
-      availableCategories: Array.from(cats),
+      availableCategories: deduplicateCategories(rawCats),
       availableCities: Array.from(cities),
       availableVenues: Array.from(venues),
     };
@@ -267,16 +270,18 @@ export function HomePage() {
       filters.availability,
   );
 
+  const support = resolveSupportLink();
+
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
       {/* Interactive Featured Carousel */}
       <FeaturedCarousel events={featuredEvents} loading={featuredLoading} />
 
       {/* Active Events Catalog Section */}
-      <section id="eventos" className="mt-6 scroll-mt-20 space-y-4 md:mt-16 md:scroll-mt-24 md:space-y-6">
-        <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+      <section id="eventos" className="mt-6 scroll-mt-20 space-y-4 md:mt-10 md:scroll-mt-24 md:space-y-5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="hidden text-xs font-semibold tracking-[0.18em] text-[var(--accent)] uppercase md:block">
+            <p className="hidden text-xs font-semibold tracking-[0.18em] text-[var(--accent-ink)] uppercase md:block">
               Programação ativa
             </p>
             <h2 className="font-display flex items-center gap-2.5 text-lg font-bold tracking-tight text-[var(--text-primary)] md:mt-1 md:text-3xl">
@@ -287,14 +292,26 @@ export function HomePage() {
               Próximos Eventos
             </h2>
           </div>
-          <p className="hidden text-xs text-[var(--text-muted)] md:block">
-            Disponibilidade atualizada diretamente pelo catálogo em tempo real.
-          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+            <p className="hidden text-xs text-[var(--text-muted)] lg:block">
+              Disponibilidade e preços por mesa atualizados em tempo real.
+            </p>
+            <a
+              href={support.href}
+              target={support.external ? '_blank' : undefined}
+              rel={support.external ? 'noopener noreferrer' : undefined}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--status-available-border)]/35 bg-[var(--status-available-bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--status-available-fg)] transition-colors hover:bg-[var(--status-available-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Dúvidas na compra? WhatsApp
+            </a>
+          </div>
         </div>
 
         {/* Mobile active search indicator (shown only when search/filters are active) */}
         {hasActiveFilters && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs md:hidden">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs md:hidden">
             <span className="truncate text-[var(--text-secondary)]">
               {filters.q
                 ? `Busca: "${filters.q}"`
@@ -309,9 +326,9 @@ export function HomePage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-3.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
               Limpar
             </button>
           </div>

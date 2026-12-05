@@ -28,22 +28,36 @@ try {
     if (adminOnly) return;
 
     const startsAt = new Date(Date.now() + 30 * 86_400_000);
+    const doorsOpenAt = new Date(startsAt.getTime() - 60 * 60_000);
     const endsAt = new Date(startsAt.getTime() + 6 * 3_600_000);
     await tx.event.upsert({
-      where: { slug: 'noite-aurora' }, update: {},
+      where: { slug: 'noite-aurora' },
+      update: {},
       create: {
-        slug: 'noite-aurora', title: 'Noite Aurora', venue: 'Galpão Aurora',
+        slug: 'noite-aurora',
+        title: 'Noite Aurora',
+        venue: 'Galpão Aurora',
+        address: 'Rua Aurora, 420 — Distrito Criativo',
+        city: 'São Paulo',
+        category: 'Música',
+        doorsOpenAt,
+        ageRating: '18 anos (documento oficial com foto obrigatório)',
+        limitPerOrder: 4,
+        supportContact: 'https://wa.me/5511999990000',
         description: 'Evento de demonstração com mesas nos setores Pista e Terraço.',
-        currency: 'BRL', status: 'PUBLISHED', startsAt, endsAt,
+        currency: 'BRL',
+        status: 'PUBLISHED',
+        startsAt,
+        endsAt,
         sectors: { create: [
-          { name: 'Pista', tables: { create: [
-            { label: 'P01', capacity: 4, priceMinor: 24000 },
-            { label: 'P02', capacity: 4, priceMinor: 24000 },
-            { label: 'P03', capacity: 6, priceMinor: 34000 },
+          { name: 'Pista', basePriceMinor: 24000, tables: { create: [
+            { label: 'P01', capacity: 4, priceMinor: 24000, x: 25, y: 35 },
+            { label: 'P02', capacity: 4, priceMinor: 24000, x: 50, y: 35 },
+            { label: 'P03', capacity: 6, priceMinor: 34000, x: 75, y: 35 },
           ] } },
-          { name: 'Terraço', tables: { create: [
-            { label: 'T01', capacity: 6, priceMinor: 45000 },
-            { label: 'T02', capacity: 8, priceMinor: 58000 },
+          { name: 'Terraço', basePriceMinor: 45000, tables: { create: [
+            { label: 'T01', capacity: 6, priceMinor: 45000, x: 35, y: 70 },
+            { label: 'T02', capacity: 8, priceMinor: 58000, x: 65, y: 70 },
           ] } },
         ] },
       },

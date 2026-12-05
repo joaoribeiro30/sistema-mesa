@@ -81,9 +81,9 @@ export function TableMapMarker({
       )}
 
       <span
-        className={`relative grid place-items-center rounded-full px-px leading-none font-bold tracking-tight transition-[background-color,border-color,color,box-shadow,transform] duration-300 ease-out group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--text-primary)] ${
+        className={`relative grid place-items-center rounded-full leading-none font-bold tracking-tight transition-[background-color,border-color,color,box-shadow,transform] duration-300 ease-out group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--text-primary)] ${
           isInteractive
-            ? 'size-7 text-[10px] group-active:scale-95 md:size-8 md:text-[11px]'
+            ? 'h-7 min-w-7 px-1.5 text-[10px] ring-2 ring-white group-active:scale-95 md:h-8 md:min-w-8 md:px-2 md:text-[11px]'
             : 'size-5 border text-[9px] md:size-6 md:text-[10px]'
         } ${markerClassName}`}
       >

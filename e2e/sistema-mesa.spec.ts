@@ -62,7 +62,7 @@ test.describe.serial('Sistema Mesa — Fluxos E2E Completos', () => {
       .fill('Evento criado pelo teste automatizado E2E do Sistema Mesa.');
     await dialog.getByPlaceholder('Armazém Serra').fill('Espaço Aurora E2E');
     await dialog.getByPlaceholder('São Paulo').fill('Curitiba');
-    await dialog.getByPlaceholder('Música, Gastronomia...').fill('Música');
+    await dialog.getByPlaceholder('Música, Gastronomia...').fill('musica');
 
     // Select PUBLISHED status & BOTH displayMode
     await dialog.locator('select').nth(0).selectOption('PUBLISHED');
@@ -190,29 +190,53 @@ test.describe.serial('Sistema Mesa — Fluxos E2E Completos', () => {
     await page.getByRole('button', { name: 'Confirmar e-mail' }).click();
     await expect(page.getByText('E-mail confirmado com sucesso!')).toBeVisible();
 
-    // 3. Login as the verified customer
+    // 3. Login as the verified customer & verify normalized category chip on Home (1440x900)
+    await page.setViewportSize({ width: 1440, height: 900 });
     await loginViaUi(page, customerEmail, customerPassword);
     await expect(page).toHaveURL(/\/$/);
+    await expect(
+      page.locator('#eventos').getByRole('button', { name: /^m[uú]sica$/i }),
+    ).toHaveCount(1);
 
     // 4. Open event detail page and verify SSE + Map + List views
     await page.goto(`/eventos/${eventSlug}`);
     await expect(page.getByRole('heading', { name: eventTitle })).toBeVisible();
     await expect(page.getByText('Tempo real ativo')).toBeVisible();
 
-    // Map view should be active by default (tables have x/y)
+    // Map view should be active by default (tables have x/y) & marker center inside map viewport
     const mapTab = page.getByRole('tab', { name: /Mapa Interativo/ });
     const listTab = page.getByRole('tab', { name: /Lista por Setores/ });
     await expect(mapTab).toHaveAttribute('aria-selected', 'true');
-    await expect(
-      page.getByRole('button', { name: /Mesa V1, setor Camarote VIP/ }),
-    ).toBeVisible();
+    const v1MapBtn = page.getByRole('button', {
+      name: /Mesa V1, setor Camarote VIP/,
+    });
+    await expect(v1MapBtn).toBeVisible();
+    const v1Box = await v1MapBtn.boundingBox();
+    const mapVpBox = await v1MapBtn
+      .locator('xpath=ancestor::div[contains(@class,"overflow-hidden")][1]')
+      .boundingBox();
+    expect(v1Box).not.toBeNull();
+    expect(mapVpBox).not.toBeNull();
+    expect(v1Box!.y + v1Box!.height / 2).toBeGreaterThan(mapVpBox!.y);
+    expect(v1Box!.y + v1Box!.height / 2).toBeLessThan(
+      mapVpBox!.y + mapVpBox!.height,
+    );
 
-    // Switch to List view and verify sector & table cards
+    // Switch to List view and verify sector & table cards + unique accessible button labels
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Camarote VIP' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Mesa V1' })).toBeVisible();
-    await expect(page.getByText('R$ 250,00').first()).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Selecionar mesa V1' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Selecionar mesa V3' }),
+    ).toBeVisible();
+    await expect(page.getByText(/R\$\s*225,00/).first()).toBeVisible();
+    await expect(page.getByText(/taxa\s+R\$\s*25,00/).first()).toBeVisible();
+    await expect(page.getByText(/R\$\s*250,00/).first()).toBeVisible();
+    await expect(page.getByLabel('Ficha prática do evento')).toBeVisible();
 
     // Switch back to Map view
     await mapTab.click();
@@ -247,7 +271,16 @@ test.describe.serial('Sistema Mesa — Fluxos E2E Completos', () => {
 
       const v2Card = page.locator('div.group', { hasText: 'Mesa V2' }).first();
       await expect(v2Card).toContainText('Disponível');
-      await v2Card.getByRole('button', { name: 'Selecionar' }).click();
+      await page.getByRole('button', { name: 'Selecionar mesa V2' }).click();
+
+      // Verify terms validation before locking reservation, then accept terms
+      await page
+        .getByRole('button', { name: /Reservar e ir para checkout/ })
+        .click();
+      await expect(
+        page.getByText(/Aceite os termos de uso e regras de entrada/),
+      ).toBeVisible();
+      await page.getByLabel('Aceito os termos do evento').check();
 
       // Lock Mesa V2 (POST /reservations with Idempotency-Key)
       const reserveResponsePromise = page.waitForResponse(
@@ -331,6 +364,7 @@ test.describe.serial('Sistema Mesa — Fluxos E2E Completos', () => {
       await customerPage
         .getByRole('button', { name: /Mesa V1, setor Camarote VIP/ })
         .click();
+      await customerPage.getByLabel('Aceito os termos do evento').check();
       await customerPage
         .getByRole('button', { name: /Reservar e ir para checkout/ })
         .click();

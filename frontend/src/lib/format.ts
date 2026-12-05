@@ -200,3 +200,123 @@ export function getEventFallbackGradient(seed: string): string {
   }
   return FALLBACK_GRADIENTS[hash % FALLBACK_GRADIENTS.length];
 }
+
+const CANONICAL_CATEGORY_LABELS: Record<string, string> = {
+  musica: 'Música',
+  eletronica: 'Eletrônica',
+  festival: 'Festival',
+  gastronomia: 'Gastronomia',
+  show: 'Show',
+  'stand-up': 'Stand-up',
+  standup: 'Stand-up',
+  'stand up': 'Stand-up',
+  pagode: 'Pagode',
+  samba: 'Samba',
+  sertanejo: 'Sertanejo',
+  rock: 'Rock',
+  pop: 'Pop',
+  teatro: 'Teatro',
+  comedia: 'Comédia',
+  jazz: 'Jazz',
+};
+
+export function canonicalCategoryKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export function normalizeCategoryLabel(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return null;
+  const key = canonicalCategoryKey(cleaned);
+  if (CANONICAL_CATEGORY_LABELS[key]) {
+    return CANONICAL_CATEGORY_LABELS[key];
+  }
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+export function deduplicateCategories(categories: string[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const raw of categories) {
+    const label = normalizeCategoryLabel(raw);
+    if (!label) continue;
+    const key = canonicalCategoryKey(label);
+    if (!byKey.has(key)) {
+      byKey.set(key, label);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+export function formatTimeOnly(isoUtc: string | null | undefined): string | null {
+  if (!isoUtc) return null;
+  const date = new Date(isoUtc);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+const DEFAULT_SUPPORT_WHATSAPP =
+  (import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined)?.trim() ||
+  'https://wa.me/5511999990000';
+
+export function resolveSupportLink(
+  supportContact?: string | null,
+  eventTitle?: string,
+): { href: string; label: string; external: boolean } {
+  const greeting = eventTitle
+    ? `Olá! Preciso de atendimento sobre o evento "${eventTitle}" no Sistema MESA.`
+    : 'Olá! Preciso de ajuda com minha reserva no Sistema MESA.';
+
+  const trimmed = supportContact?.trim() ?? '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    const isWhatsApp = /wa\.me|whatsapp\.com/i.test(trimmed);
+    const separator = trimmed.includes('?') ? '&' : '?';
+    const href =
+      isWhatsApp && !trimmed.includes('text=')
+        ? `${trimmed}${separator}text=${encodeURIComponent(greeting)}`
+        : trimmed;
+    return {
+      href,
+      label: isWhatsApp ? 'Falar no WhatsApp' : 'Canal de suporte',
+      external: true,
+    };
+  }
+
+  if (trimmed.includes('@') && !trimmed.includes(' ')) {
+    return {
+      href: `mailto:${trimmed}?subject=${encodeURIComponent(
+        eventTitle ? `Suporte — ${eventTitle}` : 'Suporte Sistema MESA',
+      )}`,
+      label: trimmed,
+      external: false,
+    };
+  }
+
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length >= 10 && digits.length <= 15) {
+    const intlDigits =
+      digits.length <= 11 && !digits.startsWith('55') ? `55${digits}` : digits;
+    return {
+      href: `https://wa.me/${intlDigits}?text=${encodeURIComponent(greeting)}`,
+      label: `WhatsApp ${trimmed}`,
+      external: true,
+    };
+  }
+
+  const sep = DEFAULT_SUPPORT_WHATSAPP.includes('?') ? '&' : '?';
+  return {
+    href: `${DEFAULT_SUPPORT_WHATSAPP}${sep}text=${encodeURIComponent(greeting)}`,
+    label: 'Atendimento WhatsApp',
+    external: true,
+  };
+}

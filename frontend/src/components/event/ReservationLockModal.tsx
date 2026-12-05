@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { computeCountdown, useServerNow } from '@/hooks/useCountdown';
 import { formatMinorCurrency } from '@/lib/format';
+import { sumPriceBreakdowns } from '@/lib/pricing';
 import type { ReservationItem } from '@/types/api';
 
 export interface LockedReservationSummary {
@@ -78,7 +79,9 @@ export function ReservationLockModal({
   const allExpired = pending.length === 0 && hasAnyExpired;
 
   const currency = items[0].reservation.currency;
-  const totalMinor = items.reduce((sum, entry) => sum + entry.reservation.amountMinor, 0);
+  const breakdown = sumPriceBreakdowns(
+    items.map((entry) => entry.reservation.amountMinor),
+  );
   const earliestExpiry =
     pending
       .map((entry) => entry.reservation.expiresAt)
@@ -99,7 +102,7 @@ export function ReservationLockModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="reservation-lock-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--modal-backdrop)] p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--modal-backdrop)] p-3 backdrop-blur-sm sm:items-center sm:p-4"
     >
       <div className="relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)]">
         {/* Sticky Header + Countdown */}
@@ -295,21 +298,21 @@ export function ReservationLockModal({
           })}
         </div>
 
-        {/* Footer with transparent fee summary */}
-        <div className="shrink-0 space-y-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+        {/* Footer with transparent base + convenience fee summary */}
+        <div className="shrink-0 space-y-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 pb-[calc(max(1rem,env(safe-area-inset-bottom))+var(--external-bottom-offset,0px))] sm:px-6 sm:py-5">
           <dl className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between text-[var(--text-secondary)]">
               <dt>
-                Subtotal ({items.length === 1 ? '1 mesa' : `${items.length} mesas`})
+                Valor base ({items.length === 1 ? '1 mesa' : `${items.length} mesas`})
               </dt>
               <dd className="font-mono-num font-medium text-[var(--text-primary)]">
-                {formatMinorCurrency(totalMinor, currency)}
+                {formatMinorCurrency(breakdown.baseMinor, currency)}
               </dd>
             </div>
             <div className="flex items-center justify-between text-[var(--text-secondary)]">
-              <dt>Taxa de conveniência</dt>
-              <dd className="font-mono-num font-semibold text-[var(--status-available-fg)]">
-                R$ 0,00 (inclusa)
+              <dt>Taxa de conveniência ({breakdown.feePercentLabel})</dt>
+              <dd className="font-mono-num font-medium text-[var(--text-primary)]">
+                {formatMinorCurrency(breakdown.convenienceFeeMinor, currency)}
               </dd>
             </div>
             <div className="flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-2">
@@ -317,7 +320,7 @@ export function ReservationLockModal({
                 Total reservado
               </dt>
               <dd className="font-mono-num text-xl font-bold text-[var(--text-primary)]">
-                {formatMinorCurrency(totalMinor, currency)}
+                {formatMinorCurrency(breakdown.totalMinor, currency)}
               </dd>
             </div>
           </dl>

@@ -30,6 +30,49 @@ export function normalizeText(text: string): string {
   return text.normalize('NFC').trim();
 }
 
+const CANONICAL_CATEGORIES: Record<string, string> = {
+  musica: 'Música',
+  eletronica: 'Eletrônica',
+  festival: 'Festival',
+  gastronomia: 'Gastronomia',
+  show: 'Show',
+  'stand-up': 'Stand-up',
+  standup: 'Stand-up',
+  'stand up': 'Stand-up',
+  pagode: 'Pagode',
+  samba: 'Samba',
+  sertanejo: 'Sertanejo',
+  rock: 'Rock',
+  pop: 'Pop',
+  teatro: 'Teatro',
+  comedia: 'Comédia',
+  jazz: 'Jazz',
+};
+
+export function categoryKey(raw: string): string {
+  return normalizeText(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export function normalizeCategory(raw: string): string {
+  const cleaned = normalizeText(raw).replace(/\s+/g, ' ');
+  const key = categoryKey(cleaned);
+  if (CANONICAL_CATEGORIES[key]) {
+    return CANONICAL_CATEGORIES[key];
+  }
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+export function categoryQueryVariants(raw: string): string[] {
+  const cleaned = normalizeText(raw);
+  const canonical = normalizeCategory(cleaned);
+  const stripped = canonical.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return Array.from(new Set([cleaned, canonical, stripped]));
+}
+
 export function eventNotFound() {
   return new HttpError(404, 'EVENT_NOT_FOUND', 'Evento não encontrado.');
 }

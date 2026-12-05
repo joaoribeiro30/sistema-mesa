@@ -3,6 +3,7 @@ import { ArrowUpRight, Clock, LayoutGrid, Map, MapPin } from 'lucide-react';
 import {
   formatEventDayBadge,
   getEventFallbackGradient,
+  normalizeCategoryLabel,
   resolveApiAssetUrl,
 } from '@/lib/format';
 import type { DisplayMode, EventSummary } from '@/types/api';
@@ -20,6 +21,7 @@ interface EventCardProps {
 export function EventCard({ event }: EventCardProps) {
   const imageUrl = resolveApiAssetUrl(event.coverImageUrl || event.bannerImageUrl);
   const badge = formatEventDayBadge(event.startsAt);
+  const categoryLabel = normalizeCategoryLabel(event.category);
   const fallbackGradient = getEventFallbackGradient(event.id || event.slug);
 
   return (
@@ -59,9 +61,9 @@ export function EventCard({ event }: EventCardProps) {
         </div>
 
         {/* Category pill (desktop) */}
-        {event.category && (
+        {categoryLabel && (
           <span className="absolute top-3 right-3 hidden max-w-[calc(100%_-_5.5rem)] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] shadow-sm md:block">
-            {event.category}
+            {categoryLabel}
           </span>
         )}
 

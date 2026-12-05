@@ -95,10 +95,15 @@ test('gestão administrativa, disponibilidade ao vivo e portaria', async (t) => 
     inject({ method, url: path, payload, headers: { authorization: admin.authorization } }, instance);
 
   const slug = `operacao-${fixture}`;
+  const startsAtDate = new Date(Date.now() + 3_600_000);
+  const doorsOpenDate = new Date(startsAtDate.getTime() - 1_800_000);
   const eventInput = {
     slug, title: 'Noite na Serra', description: 'Música e cultura\nPortas às 19h.',
-    startsAt: new Date(Date.now() + 3_600_000).toISOString(), endsAt: new Date(Date.now() + 7_200_000).toISOString(),
-    venue: 'Armazém Serra', city: 'Nova Serra', category: 'Música', displayMode: 'MAP',
+    startsAt: startsAtDate.toISOString(), endsAt: new Date(startsAtDate.getTime() + 3_600_000).toISOString(),
+    doorsOpenAt: doorsOpenDate.toISOString(),
+    venue: 'Armazém Serra', address: 'Estrada da Serra, 1200 — Centro', city: 'Nova Serra',
+    category: 'musica', ageRating: '18 anos (documento com foto)', limitPerOrder: 4,
+    supportContact: 'https://wa.me/5511988887777', displayMode: 'MAP',
   };
   let eventId = '';
   let eventPath = '';
@@ -265,12 +270,17 @@ test('gestão administrativa, disponibilidade ao vivo e portaria', async (t) => 
     assert.equal((await inject({ url: floorImageUrl })).statusCode, 200);
     const publicDetail = await inject({ url: `/events/${slug}` });
     assert.equal(publicDetail.statusCode, 200, publicDetail.body);
+    assert.equal(publicDetail.json().event.category, 'Música');
+    assert.equal(publicDetail.json().event.address, 'Estrada da Serra, 1200 — Centro');
+    assert.equal(publicDetail.json().event.ageRating, '18 anos (documento com foto)');
+    assert.equal(publicDetail.json().event.limitPerOrder, 4);
+    assert.equal(publicDetail.json().event.supportContact, 'https://wa.me/5511988887777');
     assert.deepEqual(
       publicDetail.json().event.sectors[0].tables.map((table: { label: string }) => table.label),
       ['P1', 'P9', 'P10'],
     );
     const filters = new URLSearchParams({
-      city: 'nova serra', venue: eventInput.venue, category: eventInput.category, startsTo: eventInput.endsAt,
+      city: 'nova serra', venue: eventInput.venue, category: 'Música', startsTo: eventInput.endsAt,
       minPriceMinor: '12000', maxPriceMinor: '22000', availability: 'AVAILABLE',
     });
     const publicList = await inject({ url: `/events?${filters}` });

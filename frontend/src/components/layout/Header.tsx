@@ -10,6 +10,7 @@ import {
   Calendar,
   LogOut,
   Menu,
+  MessageCircle,
   Search,
   Shield,
   Ticket,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useAuth } from '@/contexts/AuthContext';
+import { resolveSupportLink } from '@/lib/format';
 
 function parseBrazilDateToInput(raw: string): string | null {
   const trimmed = raw.trim();
@@ -166,6 +168,8 @@ export function Header() {
     navigate('/');
   }
 
+  const support = resolveSupportLink();
+
   const userInitials = user?.name
     ? user.name
         .split(' ')
@@ -239,6 +243,17 @@ export function Header() {
 
         {/* Desktop Nav & Actions */}
         <div className="hidden items-center gap-2 md:flex">
+          <a
+            href={support.href}
+            target={support.external ? '_blank' : undefined}
+            rel={support.external ? 'noopener noreferrer' : undefined}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--status-available-border)]/35 bg-[var(--status-available-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--status-available-fg)] transition-colors hover:bg-[var(--status-available-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
+          >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">Suporte</span>
+            <span className="xl:hidden">Ajuda</span>
+          </a>
+
           {isAuthenticated && (
             <NavLink
               to="/minhas-reservas"
@@ -378,7 +393,7 @@ export function Header() {
           )}
         </div>
 
-        {/* Mobile Actions (< 768px): only compact Search + Hamburger Menu */}
+        {/* Mobile Actions (< 768px): compact Search + Hamburger Menu (>= 44x44px touch targets) */}
         <div className="flex items-center gap-2 md:hidden">
           <button
             type="button"
@@ -388,21 +403,21 @@ export function Header() {
             }}
             aria-label={mobileSearchOpen ? 'Fechar busca' : 'Abrir busca rápida'}
             aria-expanded={mobileSearchOpen}
-            className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+            className={`relative flex size-11 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
               mobileSearchOpen || query || dateFilter
                 ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
             }`}
           >
             {mobileSearchOpen ? (
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <Search className="h-4 w-4" />
+              <Search className="h-4 w-4" aria-hidden="true" />
             )}
             {!mobileSearchOpen && (query || dateFilter) && (
               <span
                 aria-hidden="true"
-                className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
               />
             )}
           </button>
@@ -415,13 +430,17 @@ export function Header() {
             }}
             aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
             aria-expanded={mobileMenuOpen}
-            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+            className={`flex size-11 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] ${
               mobileMenuOpen
                 ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
             }`}
           >
-            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileMenuOpen ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -432,35 +451,36 @@ export function Header() {
           <form onSubmit={handleSearchSubmit} role="search" className="space-y-2.5">
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
                 <input
                   ref={mobileSearchInputRef}
                   type="text"
+                  aria-label="Buscar evento, local ou cidade"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar evento, local ou cidade..."
-                  className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2.5 pr-9 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                  className="min-h-11 w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2.5 pr-11 pl-10 text-base text-[var(--text-primary)] placeholder:text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                 />
                 {(query || dateFilter) && (
                   <button
                     type="button"
                     onClick={handleClearSearch}
                     aria-label="Limpar busca"
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
               <button
                 type="submit"
-                className="shrink-0 cursor-pointer rounded-full bg-[var(--cta-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-hover)]"
+                className="min-h-11 shrink-0 cursor-pointer rounded-full bg-[var(--cta-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
               >
                 Buscar
               </button>
             </div>
-            <label className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs text-[var(--text-secondary)]">
-              <Calendar className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <label className="flex min-h-11 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs text-[var(--text-secondary)]">
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
                 Data:
               </span>
@@ -469,7 +489,7 @@ export function Header() {
                 aria-label="Data do evento"
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-base text-[var(--text-primary)] focus:outline-none"
               />
             </label>
           </form>
@@ -507,11 +527,21 @@ export function Header() {
             <nav aria-label="Menu mobile" className="grid gap-1">
               <Link
                 to="/minhas-reservas"
-                className="flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                className="flex min-h-11 items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
               >
-                <Ticket className="h-4 w-4 text-[var(--text-secondary)]" />
+                <Ticket className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
                 Minhas Reservas
               </Link>
+
+              <a
+                href={support.href}
+                target={support.external ? '_blank' : undefined}
+                rel={support.external ? 'noopener noreferrer' : undefined}
+                className="flex min-h-11 items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[var(--status-available-fg)] transition-colors hover:bg-[var(--status-available-bg)]"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Suporte via WhatsApp
+              </a>
 
               {isAdmin && (
                 <Link

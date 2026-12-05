@@ -9,6 +9,8 @@ import {
 import {
   Check,
   Clock,
+  Eye,
+  LayoutGrid,
   Lock,
   Maximize2,
   Minus,
@@ -28,6 +30,7 @@ import {
 } from '@/components/event/tableStatus';
 import { useCountdown } from '@/hooks/useCountdown';
 import { formatMinorCurrency, resolveApiAssetUrl } from '@/lib/format';
+import { computeTablePriceBreakdown } from '@/lib/pricing';
 import { compareTablesByLabel } from '@/lib/tableOrder';
 import type { EventSector, EventTable } from '@/types/api';
 
@@ -45,12 +48,15 @@ interface InteractiveFloorMapProps {
   onlyAvailable: boolean;
   recentTableUpdates?: Record<string, RecentTableUpdate>;
   onToggleTable: (table: EventTable, sector: EventSector) => void;
+  onSwitchToList?: () => void;
 }
 
 const MIN_SCALE = 0.85;
 const MAX_SCALE = 3.5;
 const SCALE_STEP = 0.3;
 const DRAG_THRESHOLD_PX = 6;
+const SAFE_STAGE_PAD_PX = 28;
+const DEFAULT_ASPECT_RATIO = 16 / 10;
 
 const LEGEND_STATES: VisualTableState[] = [
   'AVAILABLE',
@@ -101,6 +107,7 @@ function TableInspectorContent({
   const selectable = isTableSelectable(table);
   const expiryTime = formatExpiryTime(table.expiresAt);
   const countdown = useCountdown(table.expiresAt, visualState === 'RESERVED');
+  const price = computeTablePriceBreakdown(table.priceMinor);
 
   const isSheet = variant === 'mobile-sheet';
 
@@ -143,14 +150,25 @@ function TableInspectorContent({
         {meta.description}
       </p>
 
-      <div className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-3 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
-          <Users className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-          Até {table.capacity} {table.capacity === 1 ? 'pessoa' : 'pessoas'}
-        </span>
-        <span className="font-mono-num text-base font-bold text-[var(--text-primary)] md:text-sm">
-          {formatMinorCurrency(table.priceMinor, currency)}
-        </span>
+      <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-3 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+            <Users className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+            Até {table.capacity} {table.capacity === 1 ? 'pessoa' : 'pessoas'}
+          </span>
+          <span className="font-mono-num text-[11px] text-[var(--text-secondary)]">
+            Mesa {formatMinorCurrency(price.baseMinor, currency)} + taxa{' '}
+            {formatMinorCurrency(price.convenienceFeeMinor, currency)}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-2">
+          <span className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+            Total da mesa
+          </span>
+          <span className="font-mono-num text-base font-bold text-[var(--text-primary)] md:text-sm">
+            {formatMinorCurrency(price.totalMinor, currency)}
+          </span>
+        </div>
       </div>
 
       {visualState === 'RESERVED' && (expiryTime || countdown.label) && (
@@ -223,6 +241,7 @@ export function InteractiveFloorMap({
   onlyAvailable,
   recentTableUpdates,
   onToggleTable,
+  onSwitchToList,
 }: InteractiveFloorMapProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -231,6 +250,9 @@ export function InteractiveFloorMap({
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
   const [isInteracting, setIsInteracting] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [highlightInventory, setHighlightInventory] = useState(true);
 
   const [hoveredTableId, setHoveredTableId] = useState<string | null>(null);
   const [inspectedTableId, setInspectedTableId] = useState<string | null>(null);
@@ -272,6 +294,9 @@ export function InteractiveFloorMap({
 
   useEffect(() => {
     setImageFailed(false);
+    setImageAspectRatio(null);
+    setScale(1);
+    setTranslate({ x: 0, y: 0 });
   }, [floorPlanImageUrl]);
 
   useEffect(() => {
@@ -282,6 +307,29 @@ export function InteractiveFloorMap({
     setIsMobileViewport(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Measure map viewport so the stage + all positioned markers always fit cleanly inside
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      setViewportSize({
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+    };
+
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
+    }
+
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   // Escape closes inspected table sheet/card or tooltip
@@ -347,6 +395,32 @@ export function InteractiveFloorMap({
       };
     }, [sectors, activeSectorId, selectedTableIds]);
 
+  // Exact intrinsic-aspect stage dimensions fitted inside viewport (prevents clipping markers like P01)
+  const fittedStageStyle = useMemo(() => {
+    const ratio =
+      showFloorImage && imageAspectRatio && imageAspectRatio > 0
+        ? imageAspectRatio
+        : DEFAULT_ASPECT_RATIO;
+
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) {
+      return {
+        aspectRatio: String(ratio),
+        maxWidth: `calc(100% - ${SAFE_STAGE_PAD_PX * 2}px)`,
+        maxHeight: `calc(100% - ${SAFE_STAGE_PAD_PX * 2}px)`,
+      };
+    }
+
+    const availW = Math.max(180, viewportSize.width - SAFE_STAGE_PAD_PX * 2);
+    const availH = Math.max(180, viewportSize.height - SAFE_STAGE_PAD_PX * 2);
+    const width = Math.min(availW, availH * ratio);
+    const height = width / ratio;
+
+    return {
+      width: `${Math.round(width)}px`,
+      height: `${Math.round(height)}px`,
+    };
+  }, [showFloorImage, imageAspectRatio, viewportSize]);
+
   const clampScale = useCallback(
     (next: number) =>
       Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number(next.toFixed(2)))),
@@ -366,8 +440,8 @@ export function InteractiveFloorMap({
       const baseW = stage.offsetWidth || vw;
       const baseH = stage.offsetHeight || vh;
 
-      const maxX = Math.max(64, (baseW * nextScale - vw * 0.35) / 2);
-      const maxY = Math.max(64, (baseH * nextScale - vh * 0.35) / 2);
+      const maxX = Math.max(48, (baseW * nextScale - vw * 0.35) / 2);
+      const maxY = Math.max(48, (baseH * nextScale - vh * 0.35) / 2);
 
       return {
         x: Math.min(maxX, Math.max(-maxX, nextX)),
@@ -426,6 +500,12 @@ export function InteractiveFloorMap({
     setTranslate({ x: 0, y: 0 });
   }, []);
 
+  // Reset framing cleanly when sector filter changes so filtered markers are centered
+  useEffect(() => {
+    setScale(1);
+    setTranslate({ x: 0, y: 0 });
+  }, [activeSectorId]);
+
   // Support Ctrl/Cmd + Wheel focal zoom without trapping normal page scrolling
   useEffect(() => {
     const el = viewportRef.current;
@@ -444,7 +524,6 @@ export function InteractiveFloorMap({
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement;
-    // Do not hijack gestures on HUD buttons or inspector controls
     if (target.closest('[data-map-hud="true"]')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
@@ -452,7 +531,9 @@ export function InteractiveFloorMap({
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size === 1) {
-      const startedOnMarker = Boolean(target.closest('[data-table-marker="true"]'));
+      const startedOnMarker = Boolean(
+        target.closest('[data-table-marker="true"]'),
+      );
       panOriginRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
@@ -464,7 +545,6 @@ export function InteractiveFloorMap({
       };
       pinchOriginRef.current = null;
     } else if (pointers.size === 2) {
-      // Transition cleanly into 2-finger pinch-to-zoom even if started on markers
       const [p1, p2] = Array.from(pointers.values());
       const distance = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
       pinchOriginRef.current = {
@@ -491,10 +571,12 @@ export function InteractiveFloorMap({
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Two-finger pinch-to-zoom with focal midpoint tracking
     if (pointers.size >= 2 && pinchOriginRef.current) {
       const [p1, p2] = Array.from(pointers.values());
-      const currentDistance = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const currentDistance = Math.max(
+        10,
+        Math.hypot(p2.x - p1.x, p2.y - p1.y),
+      );
       const midX = (p1.x + p2.x) / 2;
       const midY = (p1.y + p2.y) / 2;
       const origin = pinchOriginRef.current;
@@ -523,7 +605,6 @@ export function InteractiveFloorMap({
       return;
     }
 
-    // Single-pointer pan (works even when starting over a dense table marker)
     const origin = panOriginRef.current;
     if (!origin || origin.pointerId !== e.pointerId) return;
 
@@ -567,7 +648,6 @@ export function InteractiveFloorMap({
     }
 
     if (pointers.size === 1) {
-      // Smoothly resume single-finger pan after lifting one pinch finger
       const [remainingId, pos] = Array.from(pointers.entries())[0];
       pinchOriginRef.current = null;
       panOriginRef.current = {
@@ -592,8 +672,9 @@ export function InteractiveFloorMap({
   const inspectedEntry = inspectedTableId
     ? tableLookup.get(inspectedTableId) ?? null
     : null;
-  const desktopInspectorEntry =
-    inspectedEntry ?? (hoveredTableId ? tableLookup.get(hoveredTableId) ?? null : null);
+  const desktopInspectorEntry = inspectedEntry;
+  const desktopInspectorSideClass =
+    (desktopInspectorEntry?.table.x ?? 50) < 50 ? 'right-4' : 'left-4';
 
   const showUnpositionedOnlyOnMobile =
     !showFloorImage &&
@@ -607,69 +688,97 @@ export function InteractiveFloorMap({
           showUnpositionedOnlyOnMobile ? 'hidden md:block' : ''
         }`}
       >
-        {/* Top bar (Mobile) / Floating HUD (Desktop) */}
+        {/* Dedicated Top Control Bar (Mobile & Desktop — never obscures markers on the map) */}
         <div
           data-map-hud="true"
-          className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 md:pointer-events-none md:absolute md:inset-x-4 md:top-4 md:z-20 md:border-b-0 md:bg-transparent md:p-0"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 md:px-4 md:py-2"
         >
-          <div className="inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-tight font-medium text-[var(--text-secondary)] md:rounded-full md:border md:border-[var(--border-strong)] md:bg-[var(--bg-surface)] md:px-3.5 md:py-2 md:shadow-xs">
-            <Move className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-            <span className="md:hidden">Arraste ou faça pinça</span>
+          <div className="inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-tight font-medium text-[var(--text-secondary)]">
+            <Move
+              className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
+              aria-hidden="true"
+            />
+            <span className="md:hidden">Toque na mesa ou faça pinça para ampliar</span>
             <span className="hidden md:inline">
-              Arraste para mover · Ctrl + Scroll para zoom
+              Arraste para mover · Ctrl + Scroll para ampliar · Clique em um marcador para reservar
             </span>
           </div>
 
-          {/* Zoom & Reset Controls (min 44x44px touch targets) */}
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1 md:rounded-full md:border md:border-[var(--border-strong)] md:bg-[var(--bg-surface)] md:p-1 md:shadow-sm">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={scale <= MIN_SCALE}
-              aria-label="Diminuir zoom"
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Minus className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <span
-              aria-live="off"
-              className="font-mono-num min-w-[44px] text-center text-xs font-semibold text-[var(--text-primary)]"
-            >
-              {Math.round(scale * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={scale >= MAX_SCALE}
-              aria-label="Aumentar zoom"
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <span
-              className="mx-0.5 h-5 w-px bg-[var(--border-strong)]"
-              aria-hidden="true"
-            />
-            <button
-              type="button"
-              onClick={handleResetView}
-              aria-label="Centralizar mapa"
-              title="Centralizar mapa"
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)]"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-            </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {showFloorImage && (
+              <button
+                type="button"
+                aria-pressed={!highlightInventory}
+                onClick={() => setHighlightInventory((prev) => !prev)}
+                title={
+                  highlightInventory
+                    ? 'Ver arte original do espaço em contraste total'
+                    : 'Destacar marcadores reserváveis sobre a arte'
+                }
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)] ${
+                  !highlightInventory
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {highlightInventory ? 'Ver arte original' : 'Destacar mesas'}
+                </span>
+              </button>
+            )}
+
+            {/* Zoom & Reset Controls (min 44x44px touch targets) */}
+            <div className="flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-0.5">
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                disabled={scale <= MIN_SCALE}
+                aria-label="Diminuir zoom"
+                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span
+                aria-live="off"
+                className="font-mono-num min-w-[44px] text-center text-xs font-semibold text-[var(--text-primary)]"
+              >
+                {Math.round(scale * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                disabled={scale >= MAX_SCALE}
+                aria-label="Aumentar zoom"
+                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span
+                className="mx-0.5 h-5 w-px bg-[var(--border-strong)]"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                onClick={handleResetView}
+                aria-label="Centralizar mapa"
+                title="Centralizar mapa"
+                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--text-primary)]"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Pan/Zoom Viewport */}
+        {/* Pan/Zoom Viewport — stage auto-fits inside so all markers (e.g. P01) are visible on open */}
         <div
           ref={viewportRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className={`relative flex h-[56dvh] min-h-[340px] max-h-[500px] w-full touch-none items-center justify-center overflow-hidden p-3 select-none sm:p-5 md:h-[580px] md:max-h-none md:p-8 ${
+          className={`relative flex h-[54dvh] min-h-[340px] max-h-[500px] w-full touch-none items-center justify-center overflow-hidden select-none md:h-[540px] md:max-h-none ${
             isInteracting ? 'cursor-grabbing' : 'cursor-grab'
           }`}
           style={{
@@ -681,26 +790,45 @@ export function InteractiveFloorMap({
           {/* Transformed Stage */}
           <div
             ref={stageRef}
-            className={`relative w-full max-w-4xl origin-center ${
+            className={`relative origin-center ${
               isInteracting
                 ? 'transition-none'
                 : 'transition-transform duration-200 ease-out motion-reduce:transition-none'
             }`}
             style={{
+              ...fittedStageStyle,
               transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale(${scale})`,
             }}
           >
             {showFloorImage ? (
-              <img
-                src={resolvedFloorUrl!}
-                alt="Planta interativa do evento"
-                draggable={false}
-                onError={() => setImageFailed(true)}
-                className="block h-auto w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] object-contain shadow-[var(--shadow-elevated)]"
-              />
+              <div className="relative h-full w-full overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)]">
+                <img
+                  src={resolvedFloorUrl!}
+                  alt="Planta de referência do evento com setores, palco e circulação"
+                  draggable={false}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                      setImageAspectRatio(img.naturalWidth / img.naturalHeight);
+                    }
+                  }}
+                  onError={() => setImageFailed(true)}
+                  className={`block h-full w-full object-contain transition-[opacity,filter] duration-200 ${
+                    highlightInventory
+                      ? 'opacity-70 contrast-90 saturate-75'
+                      : 'opacity-100'
+                  }`}
+                />
+                {highlightInventory && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-white/25"
+                  />
+                )}
+              </div>
             ) : (
               /* Architectural Blueprint Fallback when floorPlanImageUrl is null */
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)]">
+              <div className="relative h-full w-full overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)]">
                 <div
                   className="pointer-events-none absolute inset-0"
                   style={{
@@ -733,6 +861,7 @@ export function InteractiveFloorMap({
               const meta = TABLE_STATUS_META[visualState];
               const selectable = isTableSelectable(table);
               const recentUpdate = recentTableUpdates?.[table.id] ?? null;
+              const price = computeTablePriceBreakdown(table.priceMinor);
 
               const matchesSector =
                 !activeSectorId || sector.id === activeSectorId;
@@ -744,11 +873,11 @@ export function InteractiveFloorMap({
               const isInspected = inspectedTableId === table.id;
               const leftPct = Math.min(100, Math.max(0, table.x ?? 0));
               const topPct = Math.min(100, Math.max(0, table.y ?? 0));
-              const showTooltipBelow = topPct < 26;
+              const showTooltipBelow = topPct < 28;
               const tooltipAlignClass =
-                leftPct < 20
+                leftPct < 22
                   ? 'left-0 translate-x-0'
-                  : leftPct > 80
+                  : leftPct > 78
                     ? 'right-0 left-auto translate-x-0'
                     : 'left-1/2 -translate-x-1/2';
 
@@ -758,7 +887,6 @@ export function InteractiveFloorMap({
                   style={{
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
-                    // Spread clusters cleanly on zoom while preserving 44x44px hit targets
                     transform: `translate(-50%, -50%) scale(${1 / scale})`,
                   }}
                   className={`absolute ${
@@ -813,7 +941,7 @@ export function InteractiveFloorMap({
                         onToggleTable(table, sector);
                       }
                     }}
-                    aria-label={`Mesa ${table.label}, setor ${sector.name}, ${table.capacity} lugares, ${formatMinorCurrency(table.priceMinor, currency)}, ${meta.label}`}
+                    aria-label={`Mesa ${table.label}, setor ${sector.name}, ${table.capacity} lugares, total ${formatMinorCurrency(price.totalMinor, currency)}, ${meta.label}`}
                     aria-pressed={selectable || isSelected ? isSelected : undefined}
                     className="cursor-pointer"
                   />
@@ -822,7 +950,7 @@ export function InteractiveFloorMap({
                   {!isMobileViewport && isHovered && (
                     <div
                       role="tooltip"
-                      className={`pointer-events-none absolute z-40 hidden w-60 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 text-left shadow-[var(--shadow-elevated)] md:block ${tooltipAlignClass} ${
+                      className={`pointer-events-none absolute z-40 hidden w-64 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 text-left shadow-[var(--shadow-elevated)] md:block ${tooltipAlignClass} ${
                         showTooltipBelow ? 'top-full mt-2' : 'bottom-full mb-2'
                       }`}
                     >
@@ -841,16 +969,22 @@ export function InteractiveFloorMap({
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--text-secondary)]">
-                        {sector.name}
+                        {sector.name} · {table.capacity} lugares
                       </p>
-                      <div className="mt-2 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-xs">
-                        <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
-                          <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                          {table.capacity} lugares
-                        </span>
-                        <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-                          {formatMinorCurrency(table.priceMinor, currency)}
-                        </span>
+                      <div className="mt-2 space-y-1 border-t border-[var(--border-subtle)] pt-2 text-[11px]">
+                        <div className="flex items-center justify-between text-[var(--text-secondary)]">
+                          <span>Mesa + taxa ({price.feePercentLabel})</span>
+                          <span className="font-mono-num">
+                            {formatMinorCurrency(price.baseMinor, currency)} +{' '}
+                            {formatMinorCurrency(price.convenienceFeeMinor, currency)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
+                          <span>Total</span>
+                          <span className="font-mono-num">
+                            {formatMinorCurrency(price.totalMinor, currency)}
+                          </span>
+                        </div>
                       </div>
                       {visualState === 'RESERVED' && table.expiresAt && (
                         <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-[var(--status-pending-fg)]">
@@ -872,11 +1006,11 @@ export function InteractiveFloorMap({
             })}
           </div>
 
-          {/* Desktop Anchored Inspector Card (overlaid inside viewport — zero CLS) */}
+          {/* Desktop Anchored Inspector Card (opened on click, placed opposite to marker — zero CLS) */}
           {!isMobileViewport && desktopInspectorEntry && (
             <div
               data-map-hud="true"
-              className="pointer-events-auto absolute bottom-4 left-4 z-20 hidden w-80 md:block"
+              className={`pointer-events-auto absolute bottom-4 ${desktopInspectorSideClass} z-20 hidden w-80 md:block`}
             >
               <TableInspectorContent
                 table={desktopInspectorEntry.table}
@@ -899,34 +1033,60 @@ export function InteractiveFloorMap({
           )}
         </div>
 
-        {/* Always-visible Semantic Legend Bar (color + pattern + icon + tabular counts) */}
+        {/* Always-visible Semantic Legend Bar + Inventory Distinction Notice */}
         <div
           aria-label="Legenda de status das mesas"
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 md:px-5"
+          className="space-y-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 md:px-5"
         >
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-[var(--text-primary)]">
-            {LEGEND_STATES.map((state) => {
-              const meta = TABLE_STATUS_META[state];
-              const count = statusCounts[state];
-              return (
-                <li key={state} className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className={`grid size-5 place-items-center rounded-full ${meta.swatchClass}`}
-                  >
-                    <StatusBadgeIcon state={state} className="h-2.5 w-2.5" />
-                  </span>
-                  <span>{meta.shortLabel}</span>
-                  <span className="font-mono-num min-w-[1.5ch] text-[11px] font-semibold text-[var(--text-secondary)]">
-                    ({count})
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <span className="text-[11px] font-medium text-[var(--text-secondary)] md:hidden">
-            Toque em uma mesa para ver detalhes
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-[var(--text-primary)]">
+              {LEGEND_STATES.map((state) => {
+                const meta = TABLE_STATUS_META[state];
+                const count = statusCounts[state];
+                return (
+                  <li key={state} className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-5 place-items-center rounded-full ${meta.swatchClass}`}
+                    >
+                      <StatusBadgeIcon state={state} className="h-2.5 w-2.5" />
+                    </span>
+                    <span>{meta.shortLabel}</span>
+                    <span className="font-mono-num min-w-[1.5ch] text-[11px] font-semibold text-[var(--text-secondary)]">
+                      ({count})
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {onSwitchToList && (
+              <button
+                type="button"
+                onClick={onSwitchToList}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
+              >
+                <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                Comparar na Lista
+              </button>
+            )}
+          </div>
+
+          <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            {showFloorImage ? (
+              <>
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  Lugares reserváveis ({positionedTables.length}):
+                </strong>{' '}
+                apenas os marcadores destacados com código (ex.:{' '}
+                {positionedTables[0]?.table.label ?? 'P01'}) participam da venda
+                online; números desenhados na arte ao fundo servem como referência
+                do espaço.
+              </>
+            ) : (
+              'Toque ou clique em um marcador destacado para consultar capacidade, preço + taxa e disponibilidade.'
+            )}
+          </p>
         </div>
       </div>
 
@@ -936,14 +1096,14 @@ export function InteractiveFloorMap({
           role="dialog"
           aria-modal="true"
           aria-label={`Detalhes da Mesa ${inspectedEntry.table.label}`}
-          className="fixed inset-0 z-50 flex items-end md:hidden"
+          className="fixed inset-0 z-[65] flex items-end md:hidden"
         >
           <div
             aria-hidden="true"
             onClick={() => setInspectedTableId(null)}
             className="animate-fade-in absolute inset-0 bg-[var(--modal-backdrop)]"
           />
-          <div className="table-sheet-in relative w-full rounded-t-3xl border-t border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-elevated)]">
+          <div className="table-sheet-in relative w-full rounded-t-3xl border-t border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 pt-3 pb-[calc(max(1.25rem,env(safe-area-inset-bottom))+var(--external-bottom-offset,0px))] shadow-[var(--shadow-elevated)]">
             <div
               aria-hidden="true"
               className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]"
@@ -969,10 +1129,10 @@ export function InteractiveFloorMap({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
-                Mesas sem posição definida na planta
+                Mesas disponíveis por setor
               </h3>
               <p className="text-xs text-[var(--text-secondary)]">
-                Escolha uma mesa abaixo.
+                Escolha uma mesa abaixo para ver valor, taxa e lugares.
               </p>
             </div>
             <span className="font-mono-num rounded-full bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -998,6 +1158,7 @@ export function InteractiveFloorMap({
                   type="button"
                   disabled={!selectable}
                   aria-pressed={isSelected}
+                  aria-label={`Selecionar mesa ${table.label}, setor ${sector.name}, ${formatMinorCurrency(table.priceMinor, currency)}`}
                   onClick={() => onToggleTable(table, sector)}
                   className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)] disabled:cursor-not-allowed ${meta.badgeClass} ${
                     recentUpdate ? 'animate-sse-card' : ''

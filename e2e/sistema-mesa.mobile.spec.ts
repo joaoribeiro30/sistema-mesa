@@ -113,6 +113,15 @@ test.describe('Sistema Mesa — Fluxo Mobile (375x812, touch)', () => {
             {
               eventId: event.id,
               sectorId: sector.id,
+              label: 'P01',
+              capacity: 4,
+              priceMinor: 24_000,
+              x: 20,
+              y: 6,
+            },
+            {
+              eventId: event.id,
+              sectorId: sector.id,
               label: 'M1',
               capacity: 4,
               priceMinor: 25_000,
@@ -218,7 +227,8 @@ test.describe('Sistema Mesa — Fluxo Mobile (375x812, touch)', () => {
     await expect(page.getByText('R$ 250,00').first()).toBeVisible();
     await expectNoHorizontalOverflow(page, 'EventDetailPage com SelectionBar');
 
-    // 5. Tap "Reservar e ir para checkout" -> opens ReservationLockModal
+    // 5. Accept event terms & tap "Reservar e ir para checkout" -> opens ReservationLockModal
+    await page.getByLabel('Aceito os termos do evento').check();
     const reserveResponsePromise = page.waitForResponse(
       (res) =>
         res.url().endsWith('/reservations') &&
@@ -323,5 +333,111 @@ test.describe('Sistema Mesa — Fluxo Mobile (375x812, touch)', () => {
       checkoutDialog.getByRole('button', { name: 'Copiar' }),
       'Copiar Pix',
     );
+  });
+
+  test('Auditoria UX: destaque mobile, selo Netlify em 390x844 e 375px, retorno do login com seleção e P01 enquadrada', async ({
+    page,
+  }) => {
+    // 1. Mobile 390x844: Home shows visible action in featured highlight
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(
+      page
+        .getByLabel('Próximos eventos em destaque')
+        .getByText('Ver mesas disponíveis')
+        .first(),
+    ).toBeVisible();
+
+    // 2. Open event as unauthenticated guest -> P01 (even at y=6%) is framed inside map viewport
+    await page.goto(`/eventos/${eventSlug}`);
+    await expect(page.getByRole('heading', { name: eventTitle })).toBeVisible();
+    const p01Marker = page.getByRole('button', {
+      name: /Mesa P01, setor Camarote VIP/,
+    });
+    const mapViewport = p01Marker.locator('xpath=ancestor::div[contains(@class,"overflow-hidden")][1]');
+    await expect(p01Marker).toBeVisible();
+    const markerBox = await p01Marker.boundingBox();
+    const vpBox = await mapViewport.boundingBox();
+    expect(markerBox).not.toBeNull();
+    expect(vpBox).not.toBeNull();
+    const p01CenterY = markerBox!.y + markerBox!.height / 2;
+    expect(p01CenterY).toBeGreaterThan(vpBox!.y);
+    expect(p01CenterY).toBeLessThan(vpBox!.y + vpBox!.height);
+
+    // 3. Switch to List, select P01 via unique accessible label, verify base + fee + total
+    await page.getByRole('tab', { name: /Lista por Setores/ }).tap();
+    await page.getByRole('button', { name: 'Selecionar mesa P01' }).tap();
+    await expect(page.getByText(/R\$\s*216,00/).first()).toBeVisible();
+    await expect(page.getByText(/taxa\s+R\$\s*24,00/).first()).toBeVisible();
+    await expect(page.getByText(/R\$\s*240,00/).first()).toBeVisible();
+
+    // 4. Inject external fixed "Powered by Netlify" iframe at bottom center (390x844 and 375x812)
+    await page.evaluate(() => {
+      const badge = document.createElement('iframe');
+      badge.title = 'Powered by Netlify';
+      badge.setAttribute(
+        'style',
+        'position:fixed;bottom:10px;left:50%;transform:translateX(-50%);width:190px;height:42px;z-index:2147483647;border:0;background:#fff;',
+      );
+      document.body.appendChild(badge);
+    });
+
+    const loginCta = page.getByRole('link', { name: 'Entrar para reservar' });
+    await expect(loginCta).toBeVisible();
+
+    for (const width of [390, 375]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 812 });
+      // Wait one animation frame for ResizeObserver / MutationObserver clearance
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+
+      for (const scrollY of [0, 320]) {
+        await page.evaluate((y) => window.scrollTo(0, y), scrollY);
+        const ctaBox = await loginCta.boundingBox();
+        expect(ctaBox).not.toBeNull();
+
+        const sampleXs = [
+          ctaBox!.x + 14,
+          ctaBox!.x + ctaBox!.width / 2,
+          ctaBox!.x + ctaBox!.width - 14,
+        ];
+        const centerY = ctaBox!.y + ctaBox!.height / 2;
+
+        for (const x of sampleXs) {
+          const hitInsideCta = await page.evaluate(
+            ({ px, py }) => {
+              const el = document.elementFromPoint(px, py);
+              const link = document.querySelector('a[href^="/login?redirect="]');
+              return Boolean(el && link && (el === link || link.contains(el)));
+            },
+            { px: x, py: centerY },
+          );
+          expect(
+            hitInsideCta,
+            `Ponto (${x.toFixed(1)}, ${centerY.toFixed(1)}) em width=${width}, scrollY=${scrollY} foi interceptado por sobreposição externa`,
+          ).toBe(true);
+        }
+      }
+    }
+
+    // 5. Tap exact center of "Entrar para reservar" -> opens /login with redirect
+    await page.setViewportSize({ width: 390, height: 844 });
+    const finalBox = await loginCta.boundingBox();
+    expect(finalBox).not.toBeNull();
+    await page.touchscreen.tap(
+      finalBox!.x + finalBox!.width / 2,
+      finalBox!.y + finalBox!.height / 2,
+    );
+    await expect(page).toHaveURL(
+      new RegExp(`/login\\?redirect=${encodeURIComponent(`/eventos/${eventSlug}`)}`),
+    );
+
+    // 6. Browser Back without logging in restores temporary selection (Mesa P01 & R$ 240,00)
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/eventos/${eventSlug}`));
+    await expect(page.getByRole('link', { name: 'Entrar para reservar' })).toBeVisible();
+    await expect(page.getByText('Mesa P01').first()).toBeVisible();
+    await expect(page.getByText(/R\$\s*240,00/).first()).toBeVisible();
   });
 });

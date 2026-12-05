@@ -136,8 +136,13 @@ model Event {
   title             String           @db.VarChar(160)
   description       String?
   venue             String           @db.VarChar(160)
+  address           String?          @db.VarChar(240)
   city              String?          @db.VarChar(120)
   category          String?          @db.VarChar(120)
+  doorsOpenAt       DateTime?        @map("doors_open_at") @db.Timestamptz(3)
+  ageRating         String?          @map("age_rating") @db.VarChar(120)
+  limitPerOrder     Int?             @map("limit_per_order")
+  supportContact    String?          @map("support_contact") @db.VarChar(120)
   coverImageUrl     String?          @map("cover_image_url") @db.VarChar(2048)
   bannerImageUrl    String?          @map("banner_image_url") @db.VarChar(2048)
   floorPlanImageUrl String?          @map("floor_plan_image_url") @db.VarChar(2048)

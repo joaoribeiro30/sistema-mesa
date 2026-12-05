@@ -5,12 +5,23 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { HttpError } from '../http.js';
 import { pagination } from '../security/pagination.js';
 import { activeReservation, inventorySelection, publicEvent, tableAvailability } from './availability.js';
-import { closedObject, dateTime, eventNotFound, normalizeText, parseDate, plainText, slug } from './contracts.js';
+import {
+  categoryQueryVariants,
+  closedObject,
+  dateTime,
+  eventNotFound,
+  normalizeCategory,
+  normalizeText,
+  parseDate,
+  plainText,
+  slug,
+} from './contracts.js';
 import { compareTablesByLabel } from './tableOrder.js';
 
 const eventSummary = {
-  id: true, slug: true, title: true, venue: true, city: true, category: true, currency: true,
-  startsAt: true, endsAt: true, displayMode: true, coverImageUrl: true, bannerImageUrl: true,
+  id: true, slug: true, title: true, venue: true, address: true, city: true, category: true, currency: true,
+  startsAt: true, endsAt: true, doorsOpenAt: true, ageRating: true, limitPerOrder: true, supportContact: true,
+  displayMode: true, coverImageUrl: true, bannerImageUrl: true,
 } satisfies Prisma.EventSelect;
 
 const price = Type.String({ pattern: '^(?:0|[1-9][0-9]{0,9})$' });
@@ -37,7 +48,7 @@ function catalogFilters(query: Static<typeof filters>, now: Date) {
     startsAt: { gt: now, gte: from, lte: to },
     city: query.city ? { equals: normalizeText(query.city), mode: 'insensitive' } : undefined,
     venue: query.venue ? { equals: normalizeText(query.venue), mode: 'insensitive' } : undefined,
-    category: query.category ? { equals: normalizeText(query.category), mode: 'insensitive' } : undefined,
+    category: query.category ? { in: categoryQueryVariants(query.category), mode: 'insensitive' } : undefined,
   };
   const table: Prisma.EventTableWhereInput = { isEnabled: true };
   if (min !== undefined || max !== undefined) table.priceMinor = { gte: min, lte: max };
@@ -55,13 +66,19 @@ export function registerEventRoutes(app: FastifyInstance, db: Db) {
 
   api.get('/events', { schema: { querystring: catalogQuery } }, async (request) => {
     const { event, table, hasTableFilters } = catalogFilters(request.query, new Date());
-    return { events: await db.event.findMany({
+    const rows = await db.event.findMany({
       where: { ...event, sectors: hasTableFilters ? { some: { tables: { some: table } } } : undefined },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       take: Number(request.query.limit ?? 20),
       skip: Number(request.query.offset ?? 0),
       select: eventSummary,
-    }) };
+    });
+    return {
+      events: rows.map((item) => ({
+        ...item,
+        category: item.category ? normalizeCategory(item.category) : null,
+      })),
+    };
   });
 
   api.get('/events/:slug', { schema: { params: Type.Object({ slug }, closedObject), querystring: filters } }, async (request) => {
@@ -87,6 +104,7 @@ export function registerEventRoutes(app: FastifyInstance, db: Db) {
     if (!event) throw eventNotFound();
     return { event: {
       ...event,
+      category: event.category ? normalizeCategory(event.category) : null,
       sectors: event.sectors.map((sector) => ({
         ...sector,
         tables: sector.tables
